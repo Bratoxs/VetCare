@@ -1,0 +1,351 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Get a free hosted Postgres database in seconds: `npx create-db`
+
+
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["partialIndexes"]
+}
+
+datasource db {
+  provider = "postgresql"
+  schemas  = ["public"]
+}
+
+// ==================== ENUMS ====================
+
+enum RolUsuario {
+  Administrador
+  Veterinario
+  Recepcion
+
+  @@schema("public")
+}
+
+enum TipoIdentificacion {
+  Cedula
+  Ruc
+  Pasaporte
+
+  @@schema("public")
+}
+
+enum Especie {
+  Perro
+  Gato
+  Otro
+
+  @@schema("public")
+}
+
+enum Sexo {
+  Macho
+  Hembra
+
+  @@schema("public")
+}
+
+enum EstadoEsterilizacion {
+  Si
+  No
+  Desconocido
+
+  @@schema("public")
+}
+
+enum EstadoPaciente {
+  Activo
+  En_Tratamiento
+  Inactivo
+
+  @@schema("public")
+}
+
+enum TipoAtencion {
+  Consulta_General
+  Vacunacion
+  Control
+  Cirugia
+  Emergencia
+
+  @@schema("public")
+}
+
+enum EstadoCita {
+  Programada
+  Confirmada
+  En_Consulta
+  Completada
+  Cancelada
+  No_Asistio
+
+  @@schema("public")
+}
+
+enum CategoriaProducto {
+  Medicamentos
+  Vacunas
+  Alimentos
+  Insumos
+
+  @@schema("public")
+}
+
+enum EstadoFactura {
+  Pagada
+  Pendiente
+  Anulada
+
+  @@schema("public")
+}
+
+enum MetodoPago {
+  Efectivo
+  Tarjeta
+  Transferencia
+  Por_Definir
+
+  @@schema("public")
+}
+
+// ==================== MODELOS ====================
+
+model Usuario {
+  id                  String     @id @default(cuid())
+  codigo              String     @unique // Ej: USR-001
+  nombre              String
+  identificacion      String?    @unique
+  email               String     @unique
+  passwordHash        String?
+  telefono            String
+  rol                 RolUsuario @default(Veterinario)
+  especialidad        String?
+  registroProfesional String?
+  activo              Boolean    @default(true)
+  ultimoAcceso        DateTime?
+  createdAt           DateTime   @default(now())
+  updatedAt           DateTime   @updatedAt
+
+  // Relaciones
+  citasAsignadas   Cita[]            @relation("VeterinarioCitas")
+  consultas        ConsultaClinica[] @relation("VeterinarioConsultas")
+  facturasEmitidas Factura[]         @relation("UsuarioFacturas")
+
+  @@map("usuarios")
+  @@schema("public")
+}
+
+model Propietario {
+  id                 String             @id @default(cuid())
+  codigo             String             @unique // Ej: PROP-001
+  tipoIdentificacion TipoIdentificacion @default(Cedula)
+  identificacion     String             @unique
+  nombre             String
+  telefono           String
+  telefonoSecundario String?
+  email              String
+  ciudad             String?
+  direccion          String?
+  activo             Boolean            @default(true)
+  observaciones      String?
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+
+  // Relaciones
+  mascotas Paciente[]
+  facturas Factura[]
+
+  @@index([nombre])
+  @@map("propietarios")
+  @@schema("public")
+}
+
+model Paciente {
+  id              String               @id @default(cuid())
+  codigo          String               @unique // Ej: PAC-001
+  nombre          String
+  especie         Especie              @default(Perro)
+  raza            String
+  sexo            Sexo                 @default(Macho)
+  esterilizado    EstadoEsterilizacion @default(No)
+  fechaNacimiento DateTime?
+  pesoActual      Decimal              @db.Decimal(6, 2)
+  color           String?
+  microchip       String?              @unique
+  estado          EstadoPaciente       @default(Activo)
+  alergias        String?
+  observaciones   String?
+  createdAt       DateTime             @default(now())
+  updatedAt       DateTime             @updatedAt
+
+  // Relación con Propietario
+  propietarioId String
+  propietario   Propietario @relation(fields: [propietarioId], references: [id], onDelete: Restrict)
+
+  // Relaciones clínicas y administrativas
+  citas     Cita[]
+  consultas ConsultaClinica[]
+  facturas  Factura[]
+
+  @@index([propietarioId])
+  @@index([nombre])
+  @@map("pacientes")
+  @@schema("public")
+}
+
+model Cita {
+  id              String       @id @default(cuid())
+  codigo          String       @unique // Ej: CIT-2026-001
+  fechaHora       DateTime
+  duracionMinutos Int          @default(30)
+  tipoAtencion    TipoAtencion @default(Consulta_General)
+  estado          EstadoCita   @default(Programada)
+  motivo          String
+  notas           String?
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  // Relaciones
+  pacienteId    String
+  paciente      Paciente @relation(fields: [pacienteId], references: [id], onDelete: Cascade)
+  veterinarioId String
+  veterinario   Usuario  @relation("VeterinarioCitas", fields: [veterinarioId], references: [id], onDelete: Restrict)
+
+  consulta ConsultaClinica?
+
+  @@index([fechaHora])
+  @@index([pacienteId])
+  @@index([veterinarioId])
+  @@map("citas")
+  @@schema("public")
+}
+
+model ConsultaClinica {
+  id                     String       @id @default(cuid())
+  codigo                 String       @unique // Ej: HC-2026-0148
+  fechaAtencion          DateTime     @default(now())
+  tipoAtencion           TipoAtencion @default(Consulta_General)
+  peso                   Decimal      @db.Decimal(6, 2)
+  temperatura            Decimal      @db.Decimal(4, 1)
+  frecuenciaCardiaca     Int?
+  frecuenciaRespiratoria Int?
+  motivo                 String
+  anamnesis              String?
+  examenFisico           String?
+  diagnostico            String
+  indicacionesGenerales  String?
+  proximoControl         DateTime?
+  createdAt              DateTime     @default(now())
+  updatedAt              DateTime     @updatedAt
+
+  // Relaciones
+  pacienteId    String
+  paciente      Paciente @relation(fields: [pacienteId], references: [id], onDelete: Cascade)
+  veterinarioId String
+  veterinario   Usuario  @relation("VeterinarioConsultas", fields: [veterinarioId], references: [id], onDelete: Restrict)
+  citaId        String?  @unique
+  cita          Cita?    @relation(fields: [citaId], references: [id], onDelete: SetNull)
+
+  receta PrescripcionItem[]
+
+  @@index([pacienteId])
+  @@index([fechaAtencion])
+  @@map("consultas_clinicas")
+  @@schema("public")
+}
+
+model PrescripcionItem {
+  id          String @id @default(cuid())
+  medicamento String
+  dosis       String
+  frecuencia  String
+  duracion    String
+
+  consultaId String
+  consulta   ConsultaClinica @relation(fields: [consultaId], references: [id], onDelete: Cascade)
+
+  @@index([consultaId])
+  @@map("prescripcion_items")
+  @@schema("public")
+}
+
+model ProductoInventario {
+  id                    String            @id @default(cuid())
+  sku                   String            @unique // Ej: MED-014, VAC-001
+  nombre                String
+  categoria             CategoriaProducto @default(Medicamentos)
+  presentacion          String
+  laboratorio           String?
+  lote                  String?
+  fechaVencimiento      DateTime?
+  stockActual           Int               @default(0)
+  stockMinimo           Int               @default(5)
+  precioCosto           Decimal           @default(0) @db.Decimal(10, 2)
+  precioVenta           Decimal           @db.Decimal(10, 2)
+  aplicaIva             Boolean           @default(false)
+  requiereRefrigeracion Boolean           @default(false)
+  activo                Boolean           @default(true)
+  observaciones         String?
+  createdAt             DateTime          @default(now())
+  updatedAt             DateTime          @updatedAt
+
+  detalleFacturas DetalleFactura[]
+
+  @@index([categoria])
+  @@index([nombre])
+  @@map("productos_inventario")
+  @@schema("public")
+}
+
+model Factura {
+  id             String        @id @default(cuid())
+  numero         String        @unique // Ej: FAC-001-000482
+  claveAcceso    String?       @unique
+  fechaEmision   DateTime      @default(now())
+  estado         EstadoFactura @default(Pagada)
+  metodoPago     MetodoPago    @default(Efectivo)
+  referenciaPago String?
+  subtotal15     Decimal       @default(0) @db.Decimal(10, 2)
+  subtotal0      Decimal       @default(0) @db.Decimal(10, 2)
+  valorIva       Decimal       @default(0) @db.Decimal(10, 2)
+  total          Decimal       @db.Decimal(10, 2)
+  observaciones  String?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  // Relaciones
+  propietarioId String
+  propietario   Propietario @relation(fields: [propietarioId], references: [id], onDelete: Restrict)
+  pacienteId    String?
+  paciente      Paciente?   @relation(fields: [pacienteId], references: [id], onDelete: SetNull)
+  emitidoPorId  String
+  emitidoPor    Usuario     @relation("UsuarioFacturas", fields: [emitidoPorId], references: [id], onDelete: Restrict)
+
+  items DetalleFactura[]
+
+  @@index([propietarioId])
+  @@index([fechaEmision])
+  @@map("facturas")
+  @@schema("public")
+}
+
+model DetalleFactura {
+  id             String  @id @default(cuid())
+  codigo         String
+  descripcion    String
+  cantidad       Int
+  precioUnitario Decimal @db.Decimal(10, 2)
+  gravaIva       Boolean @default(true)
+  subtotal       Decimal @db.Decimal(10, 2)
+
+  facturaId  String
+  factura    Factura             @relation(fields: [facturaId], references: [id], onDelete: Cascade)
+  productoId String?
+  producto   ProductoInventario? @relation(fields: [productoId], references: [id], onDelete: SetNull)
+
+  @@index([facturaId])
+  @@map("detalle_facturas")
+  @@schema("public")
+}
